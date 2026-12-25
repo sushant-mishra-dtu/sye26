@@ -11,7 +11,7 @@ The app counts your squats on the phone and calls them live like a cricket match
 | Work | Phone testing, 9 more languages, exercise guide, demo video | Rep counting, posture check, score and player card, voice commands and workout log, server, deploys |
 | Files | `shared/lang/`, `guide.html`, `src/guide/`, `docs/testing.md`, `docs/demo-script.md` | Everything else, including `shared/phrases.ts`, `src/main.ts`, `vite.config.ts` and `worker/` |
 
-If you need a change in one of Sushant's files, ask him or open an issue instead of editing it. That way we don't undo each other's work.
+If you need a change in one of Sushant's files, ask first or open an issue instead of editing it. That way we don't undo each other's work.
 
 ## Set up
 1. Get added as a collaborator, or fork the repo.
@@ -47,7 +47,7 @@ Hindi works today. Add Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Guja
 A page where people look up an exercise and hear how to do it in their language.
 
 - Build it as its own page: `guide.html` with code in `src/guide/`. Match the app's look (colours and fonts are in `src/style.css`).
-- Run `npx vite` and open `/guide.html` to see it while you work. The live build only includes `index.html` for now, so tell Sushant when your first version is ready and he will add the page.
+- Run `npx vite` and open `/guide.html` to see it while you work. The live build only includes `index.html` for now, so tell Sushant when your first version is ready to be added.
 - Start with 8 exercises: squat, lunge, push-up, plank, glute bridge, shoulder press, bicep curl and jumping jack.
 - Take the written steps from [free-exercise-db](https://github.com/yuhonas/free-exercise-db). Its text is free to reuse, but its README says not to assume that its photos are. Don't use photos or videos from Hevy or any other app.
 - Record your own short clips (5 to 8 seconds, silent, under 2 MB each), or draw simple figures.
