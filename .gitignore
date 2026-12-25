@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 .venv/
 node_modules/
+
+# Local recordings and generated audio
+data/

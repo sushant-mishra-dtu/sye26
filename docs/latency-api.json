@@ -1,0 +1,119 @@
+{
+  "measured": "2026-12-25T17:22:03.562Z",
+  "runs": 8,
+  "voice": {
+    "model": "bulbul:v4-flash",
+    "speaker": "ratan_hi_sports",
+    "language_code": "hi-IN"
+  },
+  "node": "v24.19.0",
+  "note": "Milliseconds, from the developer's computer, over an already open connection.",
+  "speech": {
+    "count": {
+      "text": "सात!",
+      "first_ms": {
+        "median": 154,
+        "min": 130,
+        "max": 179
+      },
+      "total_ms": {
+        "median": 174,
+        "min": 147,
+        "max": 267
+      },
+      "silence_ms": {
+        "median": 59,
+        "min": 37,
+        "max": 60
+      },
+      "audio_ms": {
+        "median": 640,
+        "min": 640,
+        "max": 720
+      }
+    },
+    "shout": {
+      "text": "और ये लगा शानदार छक्का!",
+      "first_ms": {
+        "median": 146,
+        "min": 127,
+        "max": 210
+      },
+      "total_ms": {
+        "median": 283,
+        "min": 255,
+        "max": 397
+      },
+      "silence_ms": {
+        "median": 43,
+        "min": 26,
+        "max": 75
+      },
+      "audio_ms": {
+        "median": 2000,
+        "min": 1760,
+        "max": 2960
+      }
+    },
+    "line": {
+      "text": "क्या कमाल की लय है! सातवाँ स्क्वाट भी पूरा, और खिलाड़ी अभी भी पूरे जोश में दिख रहा है!",
+      "first_ms": {
+        "median": 151,
+        "min": 128,
+        "max": 169
+      },
+      "total_ms": {
+        "median": 602,
+        "min": 567,
+        "max": 646
+      },
+      "silence_ms": {
+        "median": 34,
+        "min": 29,
+        "max": 51
+      },
+      "audio_ms": {
+        "median": 6080,
+        "min": 5760,
+        "max": 6320
+      }
+    }
+  },
+  "live_commentary": {
+    "first_token_ms": {
+      "median": 111,
+      "min": 105,
+      "max": 119
+    },
+    "written_ms": {
+      "median": 172,
+      "min": 151,
+      "max": 184
+    },
+    "first_audio_ms": {
+      "median": 320,
+      "min": 282,
+      "max": 392
+    },
+    "silence_ms": {
+      "median": 54,
+      "min": 38,
+      "max": 71
+    },
+    "audio_ms": {
+      "median": 4160,
+      "min": 3280,
+      "max": 4480
+    },
+    "samples": [
+      "क्या गज़ब की शुरुआत है दोस्तों, शानदार गहराई और बेहतरीन फॉर्म!",
+      "क्या गज़ब की फॉर्म है, शानदार स्क्वाट पूरा हुआ!",
+      "भाई गहराई थोड़ी कम है पर स्पीड एकदम कड़क है!",
+      "वाह क्या स्क्वाट है, शानदार गहराई और गज़ब की पावर!",
+      "क्या गजब की ताकत है भाई, स्क्वाट में पूरा दबदबा!",
+      "भाई इस स्क्वाट में गहराई कम है पर रफ़्तार एकदम झक्कास!",
+      "वाह क्या गज़ब का स्क्वाट है, सीधे सात रेप पूरे हुए!",
+      "क्या गजब की गहराई है, इस स्क्वाट में पूरी जान है!"
+    ]
+  }
+}
