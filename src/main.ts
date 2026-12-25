@@ -102,7 +102,8 @@ function onFrame(m: Match, frame: PoseFrame | null) {
     if (!lost && hint.textContent) hint.textContent = "";
   }
   el("depth").style.transform = `scaleX(${update.depth.toFixed(3)})`;
-  if (update.rep && frame) onRep(m, update.rep, frame);
+  // The camera keeps running during the victory line, but the set is over.
+  if (update.rep && frame && m.reps.length < m.target) onRep(m, update.rep, frame);
   if (debug) showDebug(m, frame);
 }
 

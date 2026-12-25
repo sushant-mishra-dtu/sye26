@@ -2,6 +2,8 @@
 
 Do squats in front of your phone and hear them called live like a cricket match.
 
+**Try it on your phone: https://gym-commentator.gym-commentator.workers.dev**
+
 Built for the "Hit the Gym" resolution in the Sarvam Year-End Hackathon 2026.
 
 ## How it works
