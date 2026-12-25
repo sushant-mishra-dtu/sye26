@@ -42,6 +42,8 @@ npx wrangler secret put SARVAM_API_KEY
 npm run deploy
 ```
 
+Joining the team? Start with the [teammate plan](docs/TEAMMATE_PLAN.md).
+
 ## Limits today
 One exercise (squats) and one language (Hindi). More of both are on the way, with voice commands.
 The posture and score limits were tuned on computed and drawn figures, and still need testing with real people.
