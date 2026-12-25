@@ -1,8 +1,9 @@
 import { PHRASES } from "../shared/phrases";
-import type { Lang, RepEvent } from "../shared/types";
+import type { CardEvent, Lang, RepEvent } from "../shared/types";
 
 const API = "https://api.sarvam.ai";
 const LINE_MS = 1500;   // a later line would land on the next rep
+const CARD_MS = 2500;  // the victory shout covers this wait
 const VOICE_MS = 6000;  // time allowed for the voice to start, not to finish
 const RETRY_WAIT_MS = 150;
 const RETRYABLE = [429, 500, 502, 503]; // not 402: that means no credits
@@ -136,9 +137,10 @@ for (const [word, n] of [["छः", 6], ["छ", 6], ["छे", 6], ["पहल",
   ["छठ", 6]] as const) VALUES.set(word, n);
 
 /** True for a Devanagari line whose numbers all match the rep, the reps left or the target. */
-export function fits(line: string, e: RepEvent): boolean {
+export const fits = (line: string, e: RepEvent) => speakable(line, [e.rep, e.target, e.target - e.rep]);
+
+function speakable(line: string, allowed: number[]): boolean {
   if (!/\p{Script=Devanagari}/u.test(line) || /[^\p{Script=Devanagari}\s,।!?.'\u200c\u200d-]/u.test(line)) return false;
-  const allowed = [e.rep, e.target, e.target - e.rep];
   return line.split(/[\s,।!?.'-]+/).every((raw) => {
     const word = fold(raw);
     if (word === "एक" || word === "दो") return true; // also mean "a" and "give"
@@ -157,24 +159,47 @@ export function fallback(e: RepEvent): string {
 }
 
 /** One line for this rep, always within LINE_MS. */
-export async function writeLine(e: RepEvent, key: string): Promise<string> {
+export const writeLine = (e: RepEvent, key: string) =>
+  write(prompt(e, Date.now()), LINE_MS, (line) => fits(line, e), fallback(e), key);
+
+const PRAISE: Record<CardEvent["best"], [about: string, stock: string]> = {
+  depth: ["स्क्वाट की शानदार गहराई", "हर शॉट में कमाल की गहराई!"],
+  control: ["नीचे जाते समय बेहतरीन नियंत्रण", "क्या नियंत्रण है, जैसे कोई मँझा हुआ बल्लेबाज़!"],
+  tempo: ["पूरे सेट में एक जैसी लय", "लय ऐसी, जैसे टेस्ट मैच की पारी!"],
+  finish: ["आख़िर तक डटे रहना", "आख़िरी गेंद तक डटे रहे!"],
+};
+
+/** The card, read out: the score and the tip are fixed text, only the praise is written live. */
+export async function writeCard(c: CardEvent, key: string): Promise<string> {
+  const [about, stock] = PRAISE[c.best];
+  const praise = await write([
+    { role: "system", content: SYSTEM },
+    { role: "user", content: `सेट ख़त्म हुआ। मैन ऑफ़ द मैच समारोह की तरह खिलाड़ी की इस ख़ूबी की तारीफ़ करो: ${about}। कोई संख्या या सलाह नहीं।` },
+  ], CARD_MS, (line) => speakable(line, []), stock, key);
+  const end = /[।!?]$/.test(praise) ? "" : "!";
+  const tip = c.fix ? ` अगली पारी के लिए: ${PHRASES[c.lang][c.fix]}` : "";
+  return `आपका स्कोर, सौ में से ${c.total}! ${praise}${end}${tip}`;
+}
+
+/** Asks the model for a line. Uses the stock line if the model is late or wrong. */
+async function write(messages: object[], ms: number, ok: (line: string) => boolean, stock: string, key: string) {
   const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => { reject(new Error("line late")); abort.abort(); }, LINE_MS);
+    timer = setTimeout(() => { reject(new Error("line late")); abort.abort(); }, ms);
   });
   const ask = async () => {
     const r = await post("/v2/chat/completions", {
       model: "sarvam-105b-conversations", stream: true, max_tokens: 60, temperature: 0.9,
-      messages: prompt(e, Date.now()),
+      messages,
     }, key, abort.signal);
     return clean(await readLine(r.body as ReadableStream<Uint8Array>));
   };
   try {
     const line = await Promise.race([ask(), late]);
-    return fits(line, e) ? line : fallback(e);
+    return ok(line) ? line : stock;
   } catch {
-    return fallback(e);
+    return stock;
   } finally {
     clearTimeout(timer!);
   }

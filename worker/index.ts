@@ -1,6 +1,6 @@
 import { PHRASES } from "../shared/phrases";
-import type { Lang, RepEvent } from "../shared/types";
-import { speak, VOICES, writeLine } from "./sarvam";
+import type { CardEvent, Lang, RepEvent } from "../shared/types";
+import { speak, VOICES, writeCard, writeLine } from "./sarvam";
 
 interface Limiter { limit(options: { key: string }): Promise<{ success: boolean }> }
 export interface Env { SARVAM_API_KEY: string; CALL_LIMIT: Limiter; PHRASE_LIMIT: Limiter }
@@ -44,6 +44,24 @@ async function readSmall(request: Request): Promise<string | null> {
   }
 }
 
+const CARD_FIELDS = ["lang", "total", "best", "fix"];
+const BEST = ["depth", "control", "tempo", "finish"];
+const FIX = ["shallow", "lean", "knees", "drop"];
+
+/** The card if every field is exactly right, else null. */
+export function parseCard(text: string): CardEvent | null {
+  let c: unknown;
+  try { c = JSON.parse(text); } catch { return null; }
+  if (typeof c !== "object" || c === null || Array.isArray(c)) return null;
+  const { lang, total, best, fix } = c as Record<string, unknown>;
+  const ok = Object.keys(c).length === CARD_FIELDS.length && CARD_FIELDS.every((f) => Object.hasOwn(c, f))
+    && typeof lang === "string" && Object.hasOwn(PHRASES, lang)
+    && Number.isInteger(total) && (total as number) >= 0 && (total as number) <= 100
+    && typeof best === "string" && BEST.includes(best)
+    && (fix === null || (typeof fix === "string" && FIX.includes(fix)));
+  return ok ? c as CardEvent : null;
+}
+
 /** The event if every field is exactly right, else null. */
 export function parseEvent(text: string): RepEvent | null {
   let e: unknown;
@@ -81,12 +99,15 @@ async function phrase(url: URL, env: Env, ctx: Context): Promise<Response> {
   return new Response(clip, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=3600" } });
 }
 
-async function call(request: Request, env: Env): Promise<Response> {
+/** Writes and speaks a line: for one rep, or for the card after a set. */
+async function call(request: Request, env: Env, card: boolean): Promise<Response> {
   const text = await readSmall(request);
-  const event = text === null ? null : parseEvent(text);
-  if (!event) return fail(400, "bad request");
-  const line = await writeLine(event, env.SARVAM_API_KEY);
-  const voice = await speak(line, event.lang, "linear16", env.SARVAM_API_KEY);
+  const event = text === null || card ? null : parseEvent(text);
+  const result = text === null || !card ? null : parseCard(text);
+  const lang = event?.lang ?? result?.lang;
+  if (!lang) return fail(400, "bad request");
+  const line = event ? await writeLine(event, env.SARVAM_API_KEY) : await writeCard(result!, env.SARVAM_API_KEY);
+  const voice = await speak(line, lang, "linear16", env.SARVAM_API_KEY);
   return new Response(voice.body, {
     headers: { "Content-Type": "audio/pcm", "Cache-Control": "no-store", "x-line": encodeURIComponent(line) },
   });
@@ -101,11 +122,11 @@ export default {
         if (!await allowed(env.PHRASE_LIMIT, request)) return fail(429, "too many requests", { "Retry-After": "60" });
         return await phrase(url, env, ctx);
       }
-      if (url.pathname === "/api/call") {
+      if (url.pathname === "/api/call" || url.pathname === "/api/card") {
         if (request.method !== "POST") return fail(405, "use POST", { Allow: "POST" });
         if (!sameOrigin(request, url)) return fail(403, "wrong origin");
         if (!await allowed(env.CALL_LIMIT, request)) return fail(429, "too many requests", { "Retry-After": "60" });
-        return await call(request, env);
+        return await call(request, env, url.pathname === "/api/card");
       }
       return fail(404, "not found");
     } catch {

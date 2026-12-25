@@ -18,6 +18,9 @@ export const PHRASES: Record<Lang, Record<PhraseId, string>> = {
     last3: "बस तीन और!",
     last: "आख़िरी गेंद!",
     done: "और मैच जीत लिया! क्या शानदार पारी!",
+    lean: "छाती ऊपर रखिए!",
+    knees: "घुटने बाहर की ओर!",
+    drop: "आराम से नीचे जाइए!",
     lost: "कैमरे में पूरा शरीर दिखाइए!",
   },
 };

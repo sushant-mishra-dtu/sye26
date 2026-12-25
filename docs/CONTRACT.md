@@ -36,3 +36,7 @@ export class Commentator {
 ```
 Counts always play at once. While a shout plays, a live line drops to a quarter of its volume, then comes back.
 Only one live line at a time: a new one is dropped while another is still playing.
+
+## Score card
+`POST /api/card` with `CardEvent` (`shared/types.ts`) answers like `/api/call`: streamed PCM plus `x-line`.
+The score and the tip are fixed text; only the praise is written by the model.

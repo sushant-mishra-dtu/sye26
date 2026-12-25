@@ -75,6 +75,13 @@ dt { font-size: .9rem; line-height: 1.2; font-weight: 600; }
 
 .score { font: 700 2.25rem/1 var(--board); }
 .score strong { font-size: clamp(9rem, 45vw, 14rem); line-height: .8; color: var(--marigold); }
+#r-line { font: 600 1.6rem/1.2 var(--board); }
+#r-line:empty { display: none; }
+.parts { list-style: none; padding: 0; display: grid; gap: .6rem; }
+.parts li { display: grid; grid-template-columns: 9rem 1fr 3.5rem; gap: .75rem; align-items: center; font-weight: 600; }
+.parts .bar { background: rgb(244 241 230 / .2); }
+.parts .bar i { background: var(--marigold); }
+.parts b { font: 700 1.25rem/1 var(--board); text-align: right; font-variant-numeric: tabular-nums; }
 #result dl { display: grid; grid-template-columns: 1fr 1fr; border-top: 2px solid rgb(244 241 230 / .35); }
 #result dl div { padding-top: .75rem; }
 #result dd { font: 700 2.25rem/1.1 var(--board); }

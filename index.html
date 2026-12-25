@@ -46,10 +46,17 @@
 
   <section id="result" aria-labelledby="rh">
     <h2 id="rh">पारी समाप्त <span lang="en">End of innings</span></h2>
-    <p class="score"><strong id="r-reps">0</strong> <span>रेप</span></p>
+    <p class="score"><strong id="r-total">0</strong><span>/100</span></p>
+    <p id="r-line" lang="hi" role="status"></p>
+    <ul class="parts">
+      <li><span>गहराई <span lang="en">depth</span></span><i class="bar"><i id="b-depth"></i></i><b id="r-depth"></b></li>
+      <li><span>नियंत्रण <span lang="en">control</span></span><i class="bar"><i id="b-control"></i></i><b id="r-control"></b></li>
+      <li><span>लय <span lang="en">tempo</span></span><i class="bar"><i id="b-tempo"></i></i><b id="r-tempo"></b></li>
+      <li><span>पूरे रेप <span lang="en">finish</span></span><i class="bar"><i id="b-finish"></i></i><b id="r-finish"></b></li>
+    </ul>
     <dl>
+      <div><dt>रेप <span lang="en">reps</span></dt><dd id="r-reps">–</dd></div>
       <div><dt>औसत रफ़्तार <span lang="en">average pace</span></dt><dd id="r-pace">–</dd></div>
-      <div><dt>सबसे गहरा <span lang="en">deepest</span></dt><dd id="r-depth">–</dd></div>
     </dl>
     <button id="again" class="big">एक और पारी <span lang="en">Go again</span></button>
   </section>

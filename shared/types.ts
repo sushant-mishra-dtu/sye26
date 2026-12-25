@@ -14,3 +14,11 @@ export interface RepEvent {
 
 /** 21 -> "n21"; the shouts are listed in phrases.ts */
 export type PhraseId = string;
+
+/** What the server needs to read the player card out after a set. */
+export interface CardEvent {
+  lang: Lang;
+  total: number; // 0-100
+  best: "depth" | "control" | "tempo" | "finish";
+  fix: "shallow" | "lean" | "knees" | "drop" | null;
+}

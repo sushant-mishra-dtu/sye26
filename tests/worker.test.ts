@@ -255,3 +255,27 @@ describe("rate limits", () => {
     expect(sarvam).not.toHaveBeenCalled();
   });
 });
+
+describe("the player card", () => {
+  const card = { lang: "hi-IN", total: 82, best: "tempo", fix: "lean" };
+  const ask = (body: unknown, Origin = SITE) => send("/api/card", { method: "POST", headers: { Origin }, body: JSON.stringify(body) });
+  const said = (r: Response) => decodeURIComponent(r.headers.get("x-line")!);
+
+  it("reads the score, live praise and the fixed tip", async () => {
+    replies(() => new Response(streamOf(bytes(sse("क्या लय है!")))));
+    expect(said(await ask(card))).toBe(`आपका स्कोर, सौ में से 82! क्या लय है! अगली पारी के लिए: ${PHRASES["hi-IN"].lean}`);
+  });
+  it("uses stock praise when the model fails or invents a number, and no tip without a fault", async () => {
+    for (const line of [() => new Response("no", { status: 402 }), () => new Response(streamOf(bytes(sse("पूरे नब्बे अंक, बीस रेप!"))))]) {
+      replies(line);
+      expect(said(await ask({ ...card, fix: null }))).toBe("आपका स्कोर, सौ में से 82! लय ऐसी, जैसे टेस्ट मैच की पारी!");
+    }
+  });
+  it("refuses anything else", async () => {
+    for (const bad of [{ ...card, total: 101 }, { ...card, total: 1.5 }, { ...card, best: "body" }, { ...card, fix: "x" },
+      { ...card, text: "hi" }, { ...card, lang: "toString" }, good, null]) expect((await ask(bad)).status).toBe(400);
+    expect((await ask(card, "https://other.example")).status).toBe(403);
+    expect((await post(card)).status).toBe(400);
+    expect(sarvam).not.toHaveBeenCalled();
+  });
+});

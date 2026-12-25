@@ -1,8 +1,10 @@
 import { PHRASES } from "../shared/phrases";
-import type { Lang, RepEvent } from "../shared/types";
+import type { CardEvent, Lang, RepEvent } from "../shared/types";
 import { Commentator } from "./audio";
+import { FormWatcher, type Fault, type RepForm } from "./form";
 import { startPose, type PoseFrame } from "./pose";
 import { SquatCounter } from "./reps";
+import { scoreSet } from "./score";
 
 const LANG: Lang = "hi-IN";
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,10 +13,11 @@ const bones = el<HTMLCanvasElement>("bones");
 const voice = new Commentator();
 const debug = new URLSearchParams(location.search).has("debug");
 
-interface Rep { n: number; secs: number; depth: number }
+interface Rep { n: number; secs: number; depth: number; form: RepForm }
 interface Match {
   target: number; reps: Rep[]; started: boolean; over: boolean;
-  counter: SquatCounter; stopPose?: () => void; stream?: MediaStream; lock?: WakeLockSentinel;
+  counter: SquatCounter; form: FormWatcher; told: Partial<Record<Fault, number>>; card?: Promise<Response>;
+  stopPose?: () => void; stream?: MediaStream; lock?: WakeLockSentinel;
   timers: number[]; delays: number[]; unseenSince: number;
 }
 let match: Match | null = null;
@@ -47,6 +50,7 @@ async function begin() {
   go.disabled = true;
   const target = Number(document.querySelector<HTMLInputElement>("[name=target]:checked")!.value);
   const m: Match = { target, reps: [], started: false, over: false, counter: new SquatCounter(),
+    form: new FormWatcher(), told: {},
     timers: [], delays: [], unseenSince: 0 };
   try {
     const unlocked = voice.unlock(); // must be called inside the tap
@@ -103,8 +107,24 @@ function onFrame(m: Match, frame: PoseFrame | null) {
   }
   el("depth").style.transform = `scaleX(${update.depth.toFixed(3)})`;
   // The camera keeps running during the victory line, but the set is over.
-  if (update.rep && frame && m.reps.length < m.target) onRep(m, update.rep, frame);
-  if (debug) showDebug(m, frame);
+  if (seen && m.reps.length < m.target) {
+    const fault = m.form.update(frame.world, frame.timeMs, update.depth);
+    if (update.rep) onRep(m, { ...update.rep, form: m.form.finishRep(update.rep) }, frame);
+    // Lean and drop show on the way down, so there is time to say it now. Knees show just before the count.
+    else if ((fault === "lean" || fault === "drop") && mayTell(m, fault)) correct(m, fault);
+  }
+  if (debug) {
+    showDebug(m, frame);
+    trace.push([Math.round(frame?.timeMs ?? now), Number(update.depth.toFixed(3)), update.rep?.secs ?? 0]);
+  }
+}
+
+/** The same correction at most every third rep: a coach who repeats himself is noise. */
+const mayTell = (m: Match, fault: Fault) => m.reps.length - (m.told[fault] ?? -9) >= 3;
+function correct(m: Match, fault: Fault) {
+  m.told[fault] = m.reps.length;
+  voice.shout(fault);
+  showLine(PHRASES[LANG][fault]);
 }
 
 function onRep(m: Match, rep: Rep, frame: PoseFrame) {
@@ -122,12 +142,15 @@ function onRep(m: Match, rep: Rep, frame: PoseFrame) {
 
   if (rep.n >= m.target) {
     later(m, 700, () => voice.shout("done"));
+    m.card = askCard(m); // written during the victory shout
     later(m, 3600, () => finish(m));
     return;
   }
   const left = m.target - rep.n;
   const stock = left === 1 ? "last" : left === 3 ? "last3" : rep.n === 4 ? "four" : rep.n === 6 ? "six" : "";
-  if (stock) { later(m, 650, () => voice.shout(stock)); showLine(PHRASES[LANG][stock]); }
+  const fault = (["knees", "shallow"] as const).find((f) => rep.form.faults.includes(f) && mayTell(m, f));
+  if (fault && left > 1) later(m, 650, () => correct(m, fault));
+  else if (stock) { later(m, 650, () => voice.shout(stock)); showLine(PHRASES[LANG][stock]); }
   else void callLive(m, rep);
 }
 
@@ -138,6 +161,31 @@ function trend(m: Match): RepEvent["trend"] {
   return ratio < 0.85 ? "faster" : ratio > 1.2 ? "slower" : "steady";
 }
 
+const post = (path: string, body: RepEvent | CardEvent) => fetch(path, { method: "POST",
+  headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+
+function askCard(m: Match) {
+  const { total, best, fix } = scoreSet(m.reps, m.target);
+  const asked = post("/api/card", { lang: LANG, total, best, fix });
+  asked.catch(() => {}); // handled in readCard
+  return asked;
+}
+
+let cardShown = 0;
+async function readCard(card: Promise<Response>) {
+  const id = ++cardShown;
+  try {
+    const r = await card;
+    if (!r.ok || !r.body) return;
+    if (id !== cardShown || document.body.dataset.screen !== "result") { void r.body.cancel(); return; }
+    el("r-line").textContent = decodeURIComponent(r.headers.get("x-line") ?? "");
+    voice.stop();
+    await voice.live(r.body);
+  } catch (e) {
+    if (debug) console.warn(e); // the card on screen is complete without the voice
+  }
+}
+
 let calling = false;
 async function callLive(m: Match, rep: Rep) {
   if (calling) return; // the last line is still being spoken
@@ -145,8 +193,7 @@ async function callLive(m: Match, rep: Rep) {
   try {
     const event: RepEvent = { lang: LANG, exercise: "squat", rep: rep.n, target: m.target,
       secs: Math.round(rep.secs * 10) / 10, depth: Math.round(rep.depth * 100) / 100, trend: trend(m) };
-    const r = await fetch("/api/call", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(event), signal: AbortSignal.timeout(15000) });
+    const r = await post("/api/call", event);
     if (!r.ok || !r.body) return; // the counts carry on without it
     if (m.over || m.reps.length >= m.target) { void r.body.cancel(); return; }
     showLine(decodeURIComponent(r.headers.get("x-line") ?? ""));
@@ -178,8 +225,15 @@ function finish(m: Match) {
   const n = m.reps.length;
   el("r-reps").textContent = String(n);
   el("r-pace").textContent = n ? `${(m.reps.reduce((s, r) => s + r.secs, 0) / n).toFixed(1)}s` : "–";
-  el("r-depth").textContent = n ? `${Math.round(Math.max(...m.reps.map((r) => r.depth)) * 100)}%` : "–";
+  const card = scoreSet(m.reps, m.target);
+  el("r-total").textContent = String(card.total);
+  for (const [part, max] of [["depth", 35], ["control", 25], ["tempo", 20], ["finish", 20]] as const) {
+    el(`r-${part}`).textContent = `${card[part]}/${max}`;
+    el(`b-${part}`).style.transform = `scaleX(${card[part] / max})`;
+  }
+  el("r-line").textContent = card.fix ? PHRASES[LANG][card.fix] : "";
   show("result");
+  if (n) void readCard(m.card ?? askCard(m));
 }
 
 // Shoulders, arms, hips and legs.
@@ -202,6 +256,9 @@ function drawBones(frame: PoseFrame | null) {
   g.stroke();
 }
 
+/** With ?debug: time, depth and rep seconds of every frame, for tuning the thresholds. */
+const trace: number[][] = [];
+if (debug) Object.assign(window, { trace });
 const frames: number[] = [];
 function showDebug(m: Match, frame: PoseFrame | null) {
   const now = performance.now();
@@ -217,4 +274,4 @@ function showDebug(m: Match, frame: PoseFrame | null) {
 voice.onLevel = (level) => { el("meter").style.transform = `scaleX(${level.toFixed(3)})`; };
 el("go").addEventListener("click", () => void begin());
 el("stop").addEventListener("click", () => { voice.stop(); if (match) finish(match); });
-el("again").addEventListener("click", () => { say(""); show("home"); });
+el("again").addEventListener("click", () => { cardShown++; voice.stop(); say(""); show("home"); });
