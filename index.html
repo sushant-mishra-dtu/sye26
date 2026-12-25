@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1230">
+  <meta name="description" content="Do squats in front of your phone and hear them called like a cricket match.">
+  <title>जिम कमेंट्री · Gym Commentary</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23d7263d'/><path d='M11 2q8 14 0 28M21 2q-8 14 0 28' fill='none' stroke='%23f4f1e6' stroke-width='2' stroke-dasharray='3 2'/></svg>">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-screen="home">
+  <video id="cam" playsinline muted aria-hidden="true"></video>
+  <canvas id="bones" aria-hidden="true"></canvas>
+
+  <main id="home">
+    <h1>जिम कमेंट्री</h1>
+    <p class="lead">आप स्क्वाट लगाइए। कमेंट्री हम करेंगे।<span lang="en">You do the squats. We call the match.</span></p>
+    <fieldset>
+      <legend>कितने रेप? <span lang="en">How many reps?</span></legend>
+      <div class="picks">
+        <label><input type="radio" name="target" value="6"><span>6</span></label>
+        <label><input type="radio" name="target" value="10" checked><span>10</span></label>
+        <label><input type="radio" name="target" value="15"><span>15</span></label>
+        <label><input type="radio" name="target" value="20"><span>20</span></label>
+      </div>
+    </fieldset>
+    <button id="go" class="big">मैच शुरू <span lang="en">Start</span></button>
+    <p id="msg" role="status"></p>
+    <p class="fine" lang="en">Video stays on your phone. Turn the sound up and stand 2 metres back.</p>
+  </main>
+
+  <section id="play" aria-label="Workout">
+    <p id="hint" role="status"></p>
+    <p id="line" lang="hi"></p>
+    <div class="board">
+      <div class="count"><strong id="reps">0</strong><span>/<b id="of">10</b></span></div>
+      <dl>
+        <div><dt>रफ़्तार <span lang="en">pace</span></dt><dd id="pace">–</dd></div>
+        <div><dt>गहराई <span lang="en">depth</span></dt><dd><i class="bar"><i id="depth"></i></i></dd></div>
+      </dl>
+      <button id="stop">बस <span lang="en">Stop</span></button>
+      <i id="meter" aria-hidden="true"></i>
+    </div>
+  </section>
+
+  <section id="result" aria-labelledby="rh">
+    <h2 id="rh">पारी समाप्त <span lang="en">End of innings</span></h2>
+    <p class="score"><strong id="r-reps">0</strong> <span>रेप</span></p>
+    <dl>
+      <div><dt>औसत रफ़्तार <span lang="en">average pace</span></dt><dd id="r-pace">–</dd></div>
+      <div><dt>सबसे गहरा <span lang="en">deepest</span></dt><dd id="r-depth">–</dd></div>
+    </dl>
+    <button id="again" class="big">एक और पारी <span lang="en">Go again</span></button>
+  </section>
+
+  <output id="debug" hidden></output>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

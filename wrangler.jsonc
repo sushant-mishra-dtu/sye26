@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "gym-commentator",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-23",
+  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  // Counted per visitor, per Cloudflare location. The counts are approximate.
+  "ratelimits": [
+    { "name": "CALL_LIMIT", "namespace_id": "4101", "simple": { "limit": 30, "period": 60 } },
+    { "name": "PHRASE_LIMIT", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } }
+  ],
+  // Off on purpose: stored request logs would include visitor details.
+  "observability": { "enabled": false }
+  // Secret, set with `npx wrangler secret put SARVAM_API_KEY`. `wrangler dev` reads it from .env.
+}
