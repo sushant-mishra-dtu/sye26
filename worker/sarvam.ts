@@ -1,3 +1,4 @@
+import { NUMBERS } from "../shared/numbers";
 import { PHRASES } from "../shared/phrases";
 import type { CardEvent, Lang, RepEvent } from "../shared/types";
 
@@ -5,6 +6,7 @@ const API = "https://api.sarvam.ai";
 const LINE_MS = 1500;   // a later line would land on the next rep
 const CARD_MS = 2500;  // the victory shout covers this wait
 const VOICE_MS = 6000;  // time allowed for the voice to start, not to finish
+const HEAR_MS = 5000;   // a command that takes longer is no longer wanted
 const RETRY_WAIT_MS = 150;
 const RETRYABLE = [429, 500, 502, 503]; // not 402: that means no credits
 const MAX_CHARS = 90;
@@ -14,11 +16,12 @@ const DEEP = 0.9;
 export const VOICES: Record<Lang, string> = { "hi-IN": "ratan_hi_sports" };
 
 /** Posts to Sarvam, retrying once. Errors carry only the status, never Sarvam's reply or the key. */
-async function post(path: string, body: object, key: string, signal: AbortSignal): Promise<Response> {
+async function post(path: string, body: object | FormData, key: string, signal: AbortSignal): Promise<Response> {
+  const form = body instanceof FormData; // fetch writes the form's Content-Type itself
   for (let attempt = 0; ; attempt++) {
     const r = await fetch(API + path, {
-      method: "POST", signal, body: JSON.stringify(body),
-      headers: { "api-subscription-key": key, "Content-Type": "application/json" },
+      method: "POST", signal, body: form ? body : JSON.stringify(body),
+      headers: { "api-subscription-key": key, ...(form ? {} : { "Content-Type": "application/json" }) },
     });
     if (r.ok && r.body) return r;
     void r.body?.cancel().catch(() => {});
@@ -42,6 +45,23 @@ export async function speak(text: string, lang: Lang, codec: "mp3" | "linear16",
   }
 }
 
+// Words Saaras should lean towards. No stop words: a set that ends by mistake is worse than saying "बस" twice.
+const KEYTERMS = ["next set", "अगला सेट", "kilo", "reps"];
+
+/** Writes down a short WAV clip. "codemix" keeps English words in English: "अगला set". */
+export async function transcribe(wav: ArrayBuffer, lang: Lang, key: string): Promise<string> {
+  const form = new FormData();
+  form.set("file", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+  form.set("model", "saaras:v4");
+  form.set("mode", "codemix");
+  form.set("language_code", lang);
+  form.set("keyterms", JSON.stringify(KEYTERMS));
+  const r = await post("/speech-to-text", form, key, AbortSignal.timeout(HEAR_MS));
+  const { transcript } = await r.json() as { transcript?: unknown };
+  if (typeof transcript !== "string") throw new Error("no transcript");
+  return transcript;
+}
+
 const SYSTEM = [
   "तुम जोशीले हिंदी क्रिकेट कमेंटेटर हो और जिम में चल रहे स्क्वाट सेट की लाइव कमेंट्री कर रहे हो।",
   "नियम:",
@@ -58,13 +78,6 @@ const THEMES = ["कवर ड्राइव", "स्टेडियम का
 
 /** The next rep always gets the next theme. The start moves every ten minutes, so sets differ too. */
 export const themeFor = (rep: number, now: number) => THEMES[(rep + Math.floor(now / 600_000)) % THEMES.length];
-
-// 1-50. The first thirty are the spoken counts in phrases.ts, without the "!".
-const NUMBERS = [
-  ...Array.from({ length: 30 }, (_, i) => PHRASES["hi-IN"][`n${i + 1}`].replace("!", "")),
-  ..."इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस".split(" "),
-  ..."इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास".split(" "),
-];
 
 export function prompt(e: RepEvent, now: number) {
   const left = e.target - e.rep;

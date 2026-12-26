@@ -1,3 +1,5 @@
+import type { Command } from "./commands";
+
 export type Lang = "hi-IN"; // more languages are added in step 4
 export type Exercise = "squat";
 
@@ -21,4 +23,10 @@ export interface CardEvent {
   total: number; // 0-100
   best: "depth" | "control" | "tempo" | "finish";
   fix: "shallow" | "lean" | "knees" | "drop" | null;
+}
+
+/** What the server answers after listening to one short clip. */
+export interface Heard {
+  command: Command | null;
+  text: string; // what Saaras wrote, cut short; shown only with ?debug
 }

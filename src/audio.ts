@@ -38,11 +38,12 @@ function getAudioContextCtor(): AudioContextCtor {
   return Ctor;
 }
 
-function setPlaybackAudioSession(): void {
+/** iPhones silence the microphone in "playback", so voice commands need the other type. */
+function setAudioSession(mic: boolean): void {
   const nav = globalThis.navigator as { audioSession?: { type: string } } | undefined;
   if (!nav?.audioSession) return;
   try {
-    nav.audioSession.type = "playback";
+    nav.audioSession.type = mic ? "play-and-record" : "playback";
   } catch {
     // Some browsers expose audioSession as read-only.
   }
@@ -100,9 +101,20 @@ export class Commentator {
   private activeShout: ActiveShout | null = null;
   private activeLive: ActiveLive | null = null;
   private rafId: number | null = null;
+  private mic = false;
+
+  /** Call before the microphone opens, and again after it closes. */
+  setMic(on: boolean): void {
+    this.mic = on;
+    setAudioSession(on);
+  }
+
+  get speaking(): boolean {
+    return this.isPlaying();
+  }
 
   async unlock(): Promise<void> {
-    setPlaybackAudioSession();
+    setAudioSession(this.mic);
     const ctx = this.ensureContext();
     if (ctx.state !== "running") {
       await ctx.resume();

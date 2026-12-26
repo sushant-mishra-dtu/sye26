@@ -31,6 +31,8 @@ export class Commentator {
   shout(id: string): number;                             // plays now; returns estimated ms until it is heard, -1 if missing
   live(pcm: ReadableStream<Uint8Array>): Promise<boolean>; // streams a line; false if it was dropped
   stop(): void;
+  setMic(on: boolean): void;                             // before the microphone opens, and after it closes
+  readonly speaking: boolean;                            // true while a shout or a live line plays
   onLevel?: (level: number) => void;                     // 0-1, for the on-screen meter
 }
 ```
@@ -40,3 +42,16 @@ Only one live line at a time: a new one is dropped while another is still playin
 ## Score card
 `POST /api/card` with `CardEvent` (`shared/types.ts`) answers like `/api/call`: streamed PCM plus `x-line`.
 The score and the tip are fixed text; only the praise is written by the model.
+
+## Voice commands
+`src/mic.ts` (microphone) -> `src/speech.ts` (finds a short phrase, makes a WAV; pure) -> `POST /api/voice`
+-> `shared/commands.ts` (text to command; pure) -> `src/main.ts` acts on it.
+
+- `POST /api/voice?lang=hi-IN` with a WAV body: 16-bit mono 16 kHz, plain 44-byte header, 0.2 to 6 seconds.
+  Same-origin only, and it counts towards `CALL_LIMIT` like the live lines. The app sends at most 8 a minute.
+- The server sends the clip to Saaras v4 (`/speech-to-text`, mode `codemix`) and answers with `Heard` from
+  `shared/types.ts`: `{ "command": { "do": "start" } | { "do": "stop" } | { "do": "log", "kg": 40, "reps": 10 } | null, "text": "..." }`.
+  `text` is cut to 80 characters and shown only with `?debug`.
+- The whole phrase must be a command. "बस" stops the set, but "बस तीन और!" does nothing.
+- Nothing is recorded while the commentator speaks. Languages added later need their command words in `shared/commands.ts`.
+- The log is in the browser's `localStorage` under `gym-log`: `[{ "at": <ms>, "kg": 40, "reps": 10 }]`.

@@ -1,10 +1,13 @@
 import { PHRASES } from "../shared/phrases";
-import type { CardEvent, Lang, RepEvent } from "../shared/types";
+import type { CardEvent, Heard, Lang, RepEvent } from "../shared/types";
 import { Commentator } from "./audio";
 import { FormWatcher, type Fault, type RepForm } from "./form";
+import { WorkoutLog } from "./log";
+import { startMic } from "./mic";
 import { startPose, type PoseFrame } from "./pose";
 import { SquatCounter } from "./reps";
 import { scoreSet } from "./score";
+import { Budget } from "./speech";
 
 const LANG: Lang = "hi-IN";
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -47,6 +50,7 @@ function camera() {
 
 async function begin() {
   const go = el<HTMLButtonElement>("go");
+  if (go.disabled || match) return; // a voice command can arrive while a set is starting
   go.disabled = true;
   const target = Number(document.querySelector<HTMLInputElement>("[name=target]:checked")!.value);
   const m: Match = { target, reps: [], started: false, over: false, counter: new SquatCounter(),
@@ -271,7 +275,102 @@ function showDebug(m: Match, frame: PoseFrame | null) {
     `median ${d.length ? d[d.length >> 1].toFixed(0) : "-"} ms  worst ${d.at(-1)?.toFixed(0) ?? "-"} ms`;
 }
 
+// Voice commands. Off until the player turns them on.
+const budget = new Budget(8); // the server allows 30 requests a minute, shared with the live commentary
+const log = new WorkoutLog({ // reading localStorage throws when the browser blocks it
+  getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) });
+const heard = (text: string) => { el("heard").textContent = text; };
+const PROMPT = "🎤 “अगला सेट”, “बस” या “40 किलो, 10 रेप”";
+let stopMic: (() => void) | null = null;
+let hearing = false;
+
+function micOff(text = "") {
+  stopMic?.();
+  stopMic = null;
+  voice.setMic(false);
+  document.body.dataset.ear = "off";
+  el("ear").setAttribute("aria-pressed", "false");
+  say(text);
+}
+
+async function toggleMic() {
+  if (stopMic) { micOff(); return; }
+  const ear = el<HTMLButtonElement>("ear");
+  ear.disabled = true;
+  try {
+    const unlocked = voice.unlock(); // so that a set started by voice may make sound
+    voice.setMic(true);
+    stopMic = await startMic(() => voice.speaking || document.hidden, (wav) => void hear(wav),
+      () => micOff("माइक बंद हो गया। The microphone stopped."));
+    await unlocked;
+    document.body.dataset.ear = "on";
+    ear.setAttribute("aria-pressed", "true");
+    heard(PROMPT);
+    say("");
+  } catch (e) {
+    micOff((e as Error).name === "NotAllowedError" ? "माइक की इजाज़त चाहिए। Allow the microphone, then try again."
+      : "माइक नहीं चला। Could not use the microphone.");
+    if (debug) console.error(e);
+  } finally {
+    ear.disabled = false;
+  }
+}
+
+async function hear(wav: ArrayBuffer) {
+  if (hearing) return;
+  if (!budget.take(Date.now())) { heard("थोड़ा रुककर बोलिए · Wait a moment"); return; }
+  hearing = true;
+  const during = match; // "बस" may only stop the set it was said in
+  try {
+    const r = await fetch(`/api/voice?lang=${LANG}`, { method: "POST", headers: { "Content-Type": "audio/wav" },
+      body: wav, signal: AbortSignal.timeout(8000) });
+    if (r.status === 429) budget.pause(Date.now(), 60_000);
+    if (!r.ok) throw new Error(`voice ${r.status}`);
+    const { command, text } = await r.json() as Heard;
+    if (!stopMic) return; // turned off while waiting
+    if (command?.do === "start" && !match) {
+      heard("✓ अगला सेट");
+      newSet();
+      void begin();
+    } else if (command?.do === "stop" && match && match === during) {
+      heard("✓ बस");
+      voice.stop();
+      finish(match);
+    } else if (command?.do === "log") {
+      const saved = log.add({ at: Date.now(), kg: command.kg, reps: command.reps });
+      heard(saved ? `✓ ${command.kg} किलो × ${command.reps}` : "डायरी सेव नहीं हुई · Could not save");
+      showLog();
+    } else heard(debug ? `? ${text}` : PROMPT);
+  } catch (e) {
+    heard("सुन नहीं पाया · Could not hear, try again");
+    if (debug) console.warn(e);
+  } finally {
+    hearing = false;
+  }
+}
+
+function showLog() {
+  const today = log.today(Date.now());
+  for (const box of document.querySelectorAll<HTMLElement>(".log")) {
+    box.hidden = !today.length;
+    box.querySelector("ol")!.replaceChildren(...today.slice(-3).reverse().map((e) => {
+      const row = document.createElement("li"), remove = document.createElement("button");
+      row.textContent = `${e.kg} किलो × ${e.reps}`;
+      remove.textContent = "हटाएँ";
+      remove.setAttribute("aria-label", `हटाएँ: ${e.kg} किलो, ${e.reps} रेप`);
+      remove.addEventListener("click", () => { log.remove(e.at); showLog(); });
+      row.append(remove);
+      return row;
+    }));
+  }
+}
+
+/** Leaves the score card for the home screen. */
+function newSet() { cardShown++; voice.stop(); say(""); show("home"); }
+
 voice.onLevel = (level) => { el("meter").style.transform = `scaleX(${level.toFixed(3)})`; };
 el("go").addEventListener("click", () => void begin());
 el("stop").addEventListener("click", () => { voice.stop(); if (match) finish(match); });
-el("again").addEventListener("click", () => { cardShown++; voice.stop(); say(""); show("home"); });
+el("again").addEventListener("click", newSet);
+el("ear").addEventListener("click", () => void toggleMic());
+showLog();

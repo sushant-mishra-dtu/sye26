@@ -26,8 +26,10 @@
       </div>
     </fieldset>
     <button id="go" class="big">मैच शुरू <span lang="en">Start</span></button>
+    <button id="ear" aria-pressed="false">🎤 आवाज़ से चलाएँ <span lang="en">Voice commands</span></button>
     <p id="msg" role="status"></p>
-    <p class="fine" lang="en">Video stays on your phone. Turn the sound up and stand 2 metres back.</p>
+    <div class="log" hidden><h3>आज की डायरी <span lang="en">Today's log</span></h3><ol></ol></div>
+    <p class="fine" lang="en">Video stays on your phone. With voice commands on, short clips of what the microphone hears go to Sarvam to be written down. Turn the sound up and stand 2 metres back.</p>
   </main>
 
   <section id="play" aria-label="Workout">
@@ -58,9 +60,11 @@
       <div><dt>रेप <span lang="en">reps</span></dt><dd id="r-reps">–</dd></div>
       <div><dt>औसत रफ़्तार <span lang="en">average pace</span></dt><dd id="r-pace">–</dd></div>
     </dl>
+    <div class="log" hidden><h3>आज की डायरी <span lang="en">Today's log</span></h3><ol></ol></div>
     <button id="again" class="big">एक और पारी <span lang="en">Go again</span></button>
   </section>
 
+  <p id="heard" role="status"></p>
   <output id="debug" hidden></output>
   <script type="module" src="/src/main.ts"></script>
 </body>

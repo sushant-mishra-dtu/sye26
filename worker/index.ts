@@ -1,6 +1,7 @@
+import { parseCommand } from "../shared/commands";
 import { PHRASES } from "../shared/phrases";
-import type { CardEvent, Lang, RepEvent } from "../shared/types";
-import { speak, VOICES, writeCard, writeLine } from "./sarvam";
+import type { CardEvent, Heard, Lang, RepEvent } from "../shared/types";
+import { speak, transcribe, VOICES, writeCard, writeLine } from "./sarvam";
 
 interface Limiter { limit(options: { key: string }): Promise<{ success: boolean }> }
 export interface Env { SARVAM_API_KEY: string; CALL_LIMIT: Limiter; PHRASE_LIMIT: Limiter }
@@ -8,6 +9,9 @@ interface Context { waitUntil(work: Promise<unknown>): void }
 
 const WEEK = 7 * 24 * 3600;
 const MAX_BODY = 1024; // bytes; the body must be smaller than this
+const WAV_RATE = 32000; // bytes a second
+const MAX_CLIP = 44 + 6 * WAV_RATE;
+const MAX_HEARD = 80;  // characters sent back
 const FIELDS = ["lang", "exercise", "rep", "target", "secs", "depth", "trend"];
 const TRENDS = ["faster", "steady", "slower"];
 
@@ -26,22 +30,53 @@ function sameOrigin(request: Request, url: URL): boolean {
   }
 }
 
-/** Reads a small body as text. Null if it is too big, without reading the rest. */
-async function readSmall(request: Request): Promise<string | null> {
-  if (!request.body) return "";
+/** Reads a body smaller than `max` bytes. Null if it is too big, without reading the rest. */
+async function readBytes(request: Request, max: number): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array();
   const reader = (request.body as ReadableStream<Uint8Array>).getReader();
-  const decoder = new TextDecoder();
-  let size = 0, text = "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    if (done) break;
     size += value.byteLength;
-    if (size >= MAX_BODY) {
+    if (size >= max) {
       void reader.cancel().catch(() => {});
       return null;
     }
-    text += decoder.decode(value, { stream: true });
+    parts.push(value);
   }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) { all.set(part, at); at += part.byteLength; }
+  return all;
+}
+
+const readSmall = async (request: Request) => {
+  const body = await readBytes(request, MAX_BODY);
+  return body && new TextDecoder().decode(body);
+};
+
+/** True for exactly what the app records: a 44-byte header, then 16-bit mono at 16 kHz, 0.2 to 6 seconds. */
+export function isClip(wav: Uint8Array): boolean {
+  if (wav.byteLength < 44 + 0.2 * WAV_RATE || wav.byteLength > MAX_CLIP) return false;
+  const v = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  const tag = (at: number) => String.fromCharCode(...wav.subarray(at, at + 4));
+  return tag(0) === "RIFF" && tag(8) === "WAVE" && tag(12) === "fmt " && v.getUint32(16, true) === 16
+    && v.getUint16(20, true) === 1 && v.getUint16(22, true) === 1 && v.getUint32(24, true) === 16000
+    && v.getUint32(28, true) === WAV_RATE && v.getUint16(32, true) === 2 && v.getUint16(34, true) === 16
+    && tag(36) === "data" && v.getUint32(40, true) === wav.byteLength - 44;
+}
+
+/** Listens to one clip and answers with the command in it, if any. The sound is not kept. */
+async function hear(request: Request, url: URL, env: Env): Promise<Response> {
+  const lang = url.searchParams.get("lang") ?? "";
+  if (!Object.hasOwn(PHRASES, lang)) return fail(400, "bad request");
+  const wav = await readBytes(request, MAX_CLIP + 1);
+  if (!wav || !isClip(wav)) return fail(400, "bad request");
+  const text = await transcribe(wav.buffer as ArrayBuffer, lang as Lang, env.SARVAM_API_KEY);
+  const heard: Heard = { command: parseCommand(text), text: text.slice(0, MAX_HEARD) };
+  return Response.json(heard, { headers: { "Cache-Control": "no-store" } });
 }
 
 const CARD_FIELDS = ["lang", "total", "best", "fix"];
@@ -122,10 +157,11 @@ export default {
         if (!await allowed(env.PHRASE_LIMIT, request)) return fail(429, "too many requests", { "Retry-After": "60" });
         return await phrase(url, env, ctx);
       }
-      if (url.pathname === "/api/call" || url.pathname === "/api/card") {
+      if (url.pathname === "/api/call" || url.pathname === "/api/card" || url.pathname === "/api/voice") {
         if (request.method !== "POST") return fail(405, "use POST", { Allow: "POST" });
         if (!sameOrigin(request, url)) return fail(403, "wrong origin");
         if (!await allowed(env.CALL_LIMIT, request)) return fail(429, "too many requests", { "Retry-After": "60" });
+        if (url.pathname === "/api/voice") return await hear(request, url, env);
         return await call(request, env, url.pathname === "/api/card");
       }
       return fail(404, "not found");

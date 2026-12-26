@@ -28,7 +28,9 @@ main, section { position: fixed; inset: 0; display: none; overflow-y: auto;
   padding: max(1.5rem, env(safe-area-inset-top)) var(--side) max(1.25rem, env(safe-area-inset-bottom)); }
 [data-screen="home"] #home, [data-screen="play"] #play, [data-screen="result"] #result { display: flex; flex-direction: column; }
 
-#home, #result { justify-content: flex-end; gap: 1.5rem; max-width: 34rem; margin-inline: auto; }
+/* Auto margin, not flex-end: a long page must still scroll to its top. */
+#home > :first-child, #result > :first-child { margin-top: auto; }
+#home, #result { gap: 1.5rem; max-width: 34rem; margin-inline: auto; }
 /* The seam of a cricket ball, running off the top corner. */
 #home::before { content: ""; position: fixed; z-index: -1; top: -34vmin; right: -34vmin; width: 120vmin; aspect-ratio: 1; border-radius: 50%;
   background: radial-gradient(circle at 38% 62%, #e8495c, var(--ball) 45%, #7d1022); }
@@ -53,6 +55,17 @@ button [lang="en"] { font-size: .6em; margin-left: .35em; }
 button:disabled { opacity: .55; cursor: progress; }
 #msg { min-height: 1.5em; color: var(--marigold); }
 .fine { font-size: .95rem; opacity: 1; }
+
+#ear { min-height: 3.25rem; background: none; color: var(--chalk); border: 2px solid rgb(244 241 230 / .35); }
+#ear[aria-pressed="true"] { background: var(--chalk); color: var(--night); border-color: var(--chalk); }
+#heard { display: none; position: fixed; z-index: 2; top: max(.5rem, env(safe-area-inset-top)); left: var(--side); right: var(--side);
+  padding: .4rem .8rem; background: var(--night); border: 2px solid var(--marigold); font-weight: 600; }
+[data-ear="on"] #heard { display: block; }
+[data-ear="on"] :is(main, section) { padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 3.5rem); }
+.log h3 { font: 700 1.25rem/1.2 var(--board); }
+.log ol { list-style: none; padding: 0; }
+.log li { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.log button { min-height: 2.75rem; background: none; color: var(--chalk); font: 400 1rem/1 var(--text); text-decoration: underline; padding-right: 0; }
 
 #play { padding-inline: 0; padding-bottom: 0; overflow: hidden; }
 #hint { margin: 0 var(--side); padding: .6rem 1rem; align-self: flex-start; background: var(--ball); font-weight: 600; }
@@ -88,7 +101,7 @@ dt { font-size: .9rem; line-height: 1.2; font-weight: 600; }
 
 #debug { position: fixed; z-index: 9; top: env(safe-area-inset-top); right: 0; padding: .4rem .6rem; background: #000c; font: 12px/1.4 ui-monospace, monospace; white-space: pre; }
 @media (orientation: landscape) and (max-height: 520px) {
-  #home, #result { justify-content: flex-start; gap: .9rem; }
+  #home, #result { gap: .9rem; }
   h1 { font-size: 3.5rem; }
   .count strong { font-size: 5rem; }
   .score strong { font-size: 6rem; }
