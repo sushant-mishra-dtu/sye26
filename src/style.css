@@ -90,6 +90,8 @@ dt { font-size: .9rem; line-height: 1.2; font-weight: 600; }
 .score strong { font-size: clamp(9rem, 45vw, 14rem); line-height: .8; color: var(--marigold); }
 #r-line { font: 600 1.6rem/1.2 var(--board); }
 #r-line:empty { display: none; }
+#r-tip:not([hidden]) { display: grid; gap: .15rem; padding: .7rem 1rem; background: var(--chalk); color: var(--night); font-weight: 600; }
+#r-tip b { font: 700 1.6rem/1.15 var(--board); }
 .parts { list-style: none; padding: 0; display: grid; gap: .6rem; }
 .parts li { display: grid; grid-template-columns: 9rem 1fr 3.5rem; gap: .75rem; align-items: center; font-weight: 600; }
 .parts .bar { background: rgb(244 241 230 / .2); }

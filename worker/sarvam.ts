@@ -1,6 +1,7 @@
 import { NUMBERS } from "../shared/numbers";
 import { PHRASES } from "../shared/phrases";
-import type { CardEvent, Lang, RepEvent } from "../shared/types";
+import { quality, tipsFor } from "../shared/tips";
+import type { CardEvent, Lang, RepEvent, Tip } from "../shared/types";
 
 const API = "https://api.sarvam.ai";
 const LINE_MS = 1500;   // a later line would land on the next rep
@@ -182,38 +183,86 @@ const PRAISE: Record<CardEvent["best"], [about: string, stock: string]> = {
   finish: ["आख़िर तक डटे रहना", "आख़िरी गेंद तक डटे रहे!"],
 };
 
-/** The card, read out: the score and the tip are fixed text, only the praise is written live. */
-export async function writeCard(c: CardEvent, key: string): Promise<string> {
+export interface CardLine { line: string; tip: Tip | null; by: "prism" | "app" }
+
+/** The card: the score and the tip are fixed text, only the praise is written live. */
+export async function writeCard(c: CardEvent, key: string): Promise<CardLine> {
   const [about, stock] = PRAISE[c.best];
-  const praise = await write([
+  const tips = tipsFor(c);
+  const [praise, picked] = await Promise.all([write([
     { role: "system", content: SYSTEM },
     { role: "user", content: `सेट ख़त्म हुआ। मैन ऑफ़ द मैच समारोह की तरह खिलाड़ी की इस ख़ूबी की तारीफ़ करो: ${about}। कोई संख्या या सलाह नहीं।` },
-  ], CARD_MS, (line) => speakable(line, []), stock, key);
+  ], CARD_MS, (line) => speakable(line, []), stock, key), pickTip(c, tips, key)]);
   const end = /[।!?]$/.test(praise) ? "" : "!";
-  const tip = c.fix ? ` अगली पारी के लिए: ${PHRASES[c.lang][c.fix]}` : "";
-  return `आपका स्कोर, सौ में से ${c.total}! ${praise}${end}${tip}`;
+  return { line: `आपका स्कोर, सौ में से ${c.total}! ${praise}${end}`, tip: picked ?? c.fix ?? (tips.length === 1 ? tips[0] : null), by: picked ? "prism" : "app" };
+}
+
+// When each tip applies, for Prism to choose between.
+const WHEN: Record<Tip, string> = {
+  knees: "The knees caved in on some reps. Work on keeping the knees out.",
+  lean: "The chest dropped too far forward on some reps. Work on keeping the chest up.",
+  drop: "The way down was too fast on some reps. Work on lowering slowly.",
+  shallow: "The reps were not deep enough. Work on going lower.",
+  tempo: "The reps were uneven in speed. Work on a steady pace.",
+  finish: "The set stopped well before the planned reps. Work on finishing every rep.",
+  more: "The set was finished with no clear weakness. Add a few reps next time.",
+};
+
+/** Asks Sarvam Prism which tip matters most. Null if there is no choice to make, or it is late or wrong. */
+async function pickTip(c: CardEvent, tips: Tip[], key: string): Promise<Tip | null> {
+  if (tips.length < 2) return null; // Prism needs two options
+  try {
+    return await within(CARD_MS, async (signal) => {
+      const r = await post("/v2/systemone", {
+        model: "sarvam-prism",
+        state: {
+          exercise: "squat", reps_done: c.reps, reps_planned: c.target, score_out_of_100: c.total,
+          depth_percent: quality(c, "depth"), control_percent: quality(c, "control"),
+          steady_tempo_percent: quality(c, "tempo"),
+          reps_with_fault: { too_shallow: c.faults.shallow, chest_dropped_forward: c.faults.lean,
+            knees_caved_in: c.faults.knees, dropped_too_fast: c.faults.drop },
+        },
+        questions: { next: {
+          type: "choice",
+          instructions: "This is one set of squats. Which one thing should the player work on in the next set? "
+            + "A posture fault seen on many reps matters more than depth, pace or missing reps.",
+          criteria: Object.fromEntries(tips.map((tip) => [tip, WHEN[tip]])),
+        } },
+      }, key, signal);
+      const { answers } = await r.json() as { answers?: { next?: { choice?: unknown } } };
+      return tips.find((tip) => tip === answers?.next?.choice) ?? null;
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Runs the work, but gives up and cancels it after `ms`. */
+async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { reject(new Error("late")); abort.abort(); }, ms);
+  });
+  try {
+    return await Promise.race([work(abort.signal), late]);
+  } finally {
+    clearTimeout(timer!);
+  }
 }
 
 /** Asks the model for a line. Uses the stock line if the model is late or wrong. */
 async function write(messages: object[], ms: number, ok: (line: string) => boolean, stock: string, key: string) {
-  const abort = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => { reject(new Error("line late")); abort.abort(); }, ms);
-  });
-  const ask = async () => {
-    const r = await post("/v2/chat/completions", {
-      model: "sarvam-105b-conversations", stream: true, max_tokens: 60, temperature: 0.9,
-      messages,
-    }, key, abort.signal);
-    return clean(await readLine(r.body as ReadableStream<Uint8Array>));
-  };
   try {
-    const line = await Promise.race([ask(), late]);
+    const line = await within(ms, async (signal) => {
+      const r = await post("/v2/chat/completions", {
+        model: "sarvam-105b-conversations", stream: true, max_tokens: 60, temperature: 0.9,
+        messages,
+      }, key, signal);
+      return clean(await readLine(r.body as ReadableStream<Uint8Array>));
+    });
     return ok(line) ? line : stock;
   } catch {
     return stock;
-  } finally {
-    clearTimeout(timer!);
   }
 }

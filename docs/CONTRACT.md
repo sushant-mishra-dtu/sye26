@@ -43,6 +43,13 @@ Only one live line at a time: a new one is dropped while another is still playin
 `POST /api/card` with `CardEvent` (`shared/types.ts`) answers like `/api/call`: streamed PCM plus `x-line`.
 The score and the tip are fixed text; only the praise is written by the model.
 
+The tip is the one thing to work on next. `tipsFor` in `shared/tips.ts` lists the tips the numbers support, and Sarvam
+Prism (`POST /v2/systemone`, a `choice` question) picks one. It gets numbers and fixed labels only, and has 2.5 seconds.
+- `x-line` is the score and the praise. The voice also reads the tip, which comes separately in `x-tip`, a `Tip` name.
+- `x-tip-by` is `prism`, or `app` when Prism was late, failed or had fewer than two tips to choose from. Then the tip is
+  `fix`, the app's own choice, or else the only tip that fits. Without a tip, both headers are missing.
+- Languages added later need the three lines in `shared/tips.ts`.
+
 ## Voice commands
 `src/mic.ts` (microphone) -> `src/speech.ts` (finds a short phrase, makes a WAV; pure) -> `POST /api/voice`
 -> `shared/commands.ts` (text to command; pure) -> `src/main.ts` acts on it.

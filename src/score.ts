@@ -1,3 +1,5 @@
+import { MAX } from "../shared/tips";
+import type { CardEvent, Lang } from "../shared/types";
 import type { Fault, RepForm } from "./form";
 
 export interface Card {
@@ -10,10 +12,7 @@ export interface Card {
   fix: Fault | null;
 }
 
-const MAX_DEPTH = 35; // Depth earns up to 35 points of the 100-point set score.
-const MAX_CONTROL = 25; // Descent control earns up to 25 points.
-const MAX_TEMPO = 20; // Pace consistency earns up to 20 points.
-const MAX_FINISH = 20; // Reaching the target rep count earns up to 20 points.
+const { depth: MAX_DEPTH, control: MAX_CONTROL, tempo: MAX_TEMPO, finish: MAX_FINISH } = MAX;
 
 const MIN_TEMPO_REPS = 3; // Need at least 3 reps before measuring pace variation.
 const NEUTRAL_TEMPO_FRAC = 0.75; // Neutral tempo fraction when fewer than 3 reps are logged.
@@ -97,4 +96,11 @@ export function scoreSet(
   }
 
   return { total, depth, control, tempo, finish, best, fix: pickFix(reps) };
+}
+
+/** The set as the server needs it: the score, and how many reps had each fault. Needs at least one rep. */
+export function cardEvent(reps: { secs: number; depth: number; form: RepForm }[], target: number, lang: Lang): CardEvent {
+  const faults = { shallow: 0, lean: 0, knees: 0, drop: 0 };
+  for (const r of reps) for (const f of new Set(r.form.faults)) faults[f]++;
+  return { lang, ...scoreSet(reps, target), reps: reps.length, target, faults };
 }

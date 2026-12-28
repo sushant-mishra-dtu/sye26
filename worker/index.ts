@@ -1,7 +1,8 @@
 import { parseCommand } from "../shared/commands";
 import { PHRASES } from "../shared/phrases";
+import { MAX, tipText } from "../shared/tips";
 import type { CardEvent, Heard, Lang, RepEvent } from "../shared/types";
-import { speak, transcribe, VOICES, writeCard, writeLine } from "./sarvam";
+import { type CardLine, speak, transcribe, VOICES, writeCard, writeLine } from "./sarvam";
 
 interface Limiter { limit(options: { key: string }): Promise<{ success: boolean }> }
 export interface Env { SARVAM_API_KEY: string; CALL_LIMIT: Limiter; PHRASE_LIMIT: Limiter }
@@ -79,7 +80,7 @@ async function hear(request: Request, url: URL, env: Env): Promise<Response> {
   return Response.json(heard, { headers: { "Cache-Control": "no-store" } });
 }
 
-const CARD_FIELDS = ["lang", "total", "best", "fix"];
+const CARD_FIELDS = ["lang", "total", "depth", "control", "tempo", "finish", "reps", "target", "best", "fix", "faults"];
 const BEST = ["depth", "control", "tempo", "finish"];
 const FIX = ["shallow", "lean", "knees", "drop"];
 
@@ -88,12 +89,18 @@ export function parseCard(text: string): CardEvent | null {
   let c: unknown;
   try { c = JSON.parse(text); } catch { return null; }
   if (typeof c !== "object" || c === null || Array.isArray(c)) return null;
-  const { lang, total, best, fix } = c as Record<string, unknown>;
+  const { lang, total, depth, control, tempo, finish, reps, target, best, fix, faults } = c as Record<string, unknown>;
+  const whole = (v: unknown, min: number, max: number): v is number =>
+    Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
   const ok = Object.keys(c).length === CARD_FIELDS.length && CARD_FIELDS.every((f) => Object.hasOwn(c, f))
     && typeof lang === "string" && Object.hasOwn(PHRASES, lang)
-    && Number.isInteger(total) && (total as number) >= 0 && (total as number) <= 100
+    && whole(depth, 0, MAX.depth) && whole(control, 0, MAX.control) && whole(tempo, 0, MAX.tempo)
+    && whole(finish, 0, MAX.finish) && total === depth + control + tempo + finish
+    && whole(target, 1, 50) && whole(reps, 1, target)
+    && typeof faults === "object" && faults !== null && Object.keys(faults).length === FIX.length
+    && FIX.every((f) => Object.hasOwn(faults, f) && whole((faults as Record<string, unknown>)[f], 0, reps))
     && typeof best === "string" && BEST.includes(best)
-    && (fix === null || (typeof fix === "string" && FIX.includes(fix)));
+    && (fix === null || (typeof fix === "string" && FIX.includes(fix) && (faults as Record<string, number>)[fix] > 0));
   return ok ? c as CardEvent : null;
 }
 
@@ -141,10 +148,13 @@ async function call(request: Request, env: Env, card: boolean): Promise<Response
   const result = text === null || !card ? null : parseCard(text);
   const lang = event?.lang ?? result?.lang;
   if (!lang) return fail(400, "bad request");
-  const line = event ? await writeLine(event, env.SARVAM_API_KEY) : await writeCard(result!, env.SARVAM_API_KEY);
-  const voice = await speak(line, lang, "linear16", env.SARVAM_API_KEY);
+  const { line, tip, by }: CardLine = event ? { line: await writeLine(event, env.SARVAM_API_KEY), tip: null, by: "app" }
+    : await writeCard(result!, env.SARVAM_API_KEY);
+  const spoken = tip ? `${line} अगली पारी के लिए: ${tipText(tip, lang)}` : line;
+  const voice = await speak(spoken, lang, "linear16", env.SARVAM_API_KEY);
   return new Response(voice.body, {
-    headers: { "Content-Type": "audio/pcm", "Cache-Control": "no-store", "x-line": encodeURIComponent(line) },
+    headers: { "Content-Type": "audio/pcm", "Cache-Control": "no-store", "x-line": encodeURIComponent(line),
+      ...(tip ? { "x-tip": tip, "x-tip-by": by } : {}) },
   });
 }
 

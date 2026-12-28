@@ -1,12 +1,13 @@
 import { PHRASES } from "../shared/phrases";
-import type { CardEvent, Heard, Lang, RepEvent } from "../shared/types";
+import { tipText } from "../shared/tips";
+import type { CardEvent, Heard, Lang, RepEvent, Tip } from "../shared/types";
 import { Commentator } from "./audio";
 import { FormWatcher, type Fault, type RepForm } from "./form";
 import { WorkoutLog } from "./log";
 import { startMic } from "./mic";
 import { startPose, type PoseFrame } from "./pose";
 import { SquatCounter } from "./reps";
-import { scoreSet } from "./score";
+import { cardEvent, scoreSet } from "./score";
 import { Budget } from "./speech";
 
 const LANG: Lang = "hi-IN";
@@ -169,10 +170,15 @@ const post = (path: string, body: RepEvent | CardEvent) => fetch(path, { method:
   headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
 
 function askCard(m: Match) {
-  const { total, best, fix } = scoreSet(m.reps, m.target);
-  const asked = post("/api/card", { lang: LANG, total, best, fix });
+  const asked = post("/api/card", cardEvent(m.reps, m.target, LANG));
   asked.catch(() => {}); // handled in readCard
   return asked;
+}
+
+function showTip(tip: Tip | null, byPrism = false) {
+  el("r-tip").hidden = !tip;
+  el("r-next").textContent = tip ? tipText(tip, LANG) : "";
+  el("r-by").hidden = !byPrism;
 }
 
 let cardShown = 0;
@@ -183,6 +189,8 @@ async function readCard(card: Promise<Response>) {
     if (!r.ok || !r.body) return;
     if (id !== cardShown || document.body.dataset.screen !== "result") { void r.body.cancel(); return; }
     el("r-line").textContent = decodeURIComponent(r.headers.get("x-line") ?? "");
+    const tip = r.headers.get("x-tip") as Tip | null; // one of our own names, set by our server
+    if (tip) showTip(tip, r.headers.get("x-tip-by") === "prism");
     voice.stop();
     await voice.live(r.body);
   } catch (e) {
@@ -235,7 +243,8 @@ function finish(m: Match) {
     el(`r-${part}`).textContent = `${card[part]}/${max}`;
     el(`b-${part}`).style.transform = `scaleX(${card[part] / max})`;
   }
-  el("r-line").textContent = card.fix ? PHRASES[LANG][card.fix] : "";
+  el("r-line").textContent = "";
+  showTip(card.fix); // Prism's pick replaces it, if it comes
   show("result");
   if (n) void readCard(m.card ?? askCard(m));
 }

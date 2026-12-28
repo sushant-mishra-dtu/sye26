@@ -20,10 +20,21 @@ export type PhraseId = string;
 /** What the server needs to read the player card out after a set. */
 export interface CardEvent {
   lang: Lang;
-  total: number; // 0-100
+  total: number; // 0-100, the sum of the next four
+  depth: number;   // 0-35
+  control: number; // 0-25
+  tempo: number;   // 0-20
+  finish: number;  // 0-20
+  reps: number;    // 1-50, at most the target
+  target: number;  // 1-50
   best: "depth" | "control" | "tempo" | "finish";
-  fix: "shallow" | "lean" | "knees" | "drop" | null;
+  fix: PostureFault | null;             // the app's own tip
+  faults: Record<PostureFault, number>; // how many reps had each fault
 }
+export type PostureFault = "shallow" | "lean" | "knees" | "drop";
+
+/** The one thing to work on in the next set. Each has a fixed line in tips.ts. */
+export type Tip = PostureFault | "tempo" | "finish" | "more";
 
 /** What the server answers after listening to one short clip. */
 export interface Heard {

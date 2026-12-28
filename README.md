@@ -15,6 +15,9 @@ Built for the "Hit the Gym" resolution in the Sarvam Year-End Hackathon 2026.
    dropping too fast, and stopping too high. The commentator corrects you during the set.
 6. After the set you get a score out of 100 for depth, control, steady tempo and reps finished, read out loud.
    It scores the set, never your body, and it is a guide for fun, not medical or coaching advice.
+   It also shows one thing to work on next. The app lists the tips that fit your numbers, and Sarvam Prism picks one.
+   Prism gets only numbers and fixed labels: score, reps, and how many reps had each posture fault. If only one tip
+   fits, or Prism is slow or fails, the app uses its own tip, if it has one, without the "Picked by Sarvam Prism" label.
 7. Turn on voice commands to run it from where you stand. Say the whole phrase, in Hindi, English or a mix:
 
 | Say | What happens |
@@ -32,6 +35,7 @@ Our server does not keep it. Nothing is recorded while the commentator is speaki
 | Bulbul v4 Flash | Speaks every count, shout and live line |
 | Sarvam 105B Conversations | Writes the live commentary from the rep data, and the praise on the score card |
 | Saaras v4 | Writes down voice commands and log entries |
+| Sarvam Prism | Picks the one thing to work on next, shown on the score card |
 
 ## Is it fast enough?
 Measured on 25 December 2026, 8 runs each, from the developer's computer ([raw results](docs/latency-api.json)):
@@ -67,3 +71,7 @@ Still to check:
 - Whether a voice 2 metres away is loud enough, and whether gym music or other people set it off.
 - iPhones: opening the microphone may make the commentary quieter or change where it plays.
 - Bluetooth earphones: sound quality may drop while the microphone is on.
+
+**Sarvam Prism has not been tried with the real API either.** Its request follows Sarvam's docs and passes automated tests
+with made-up replies. Still to check: whether it accepts our request, whether it answers within the 2.5 seconds we allow,
+and whether its picks make sense for real sets.

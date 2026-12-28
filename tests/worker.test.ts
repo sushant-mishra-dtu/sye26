@@ -257,13 +257,16 @@ describe("rate limits", () => {
 });
 
 describe("the player card", () => {
-  const card = { lang: "hi-IN", total: 82, best: "tempo", fix: "lean" };
+  const card = { lang: "hi-IN", total: 82, depth: 30, control: 15, tempo: 20, finish: 17, reps: 17, target: 20,
+    best: "tempo", fix: "lean", faults: { shallow: 0, lean: 5, knees: 0, drop: 0 } };
   const ask = (body: unknown, Origin = SITE) => send("/api/card", { method: "POST", headers: { Origin }, body: JSON.stringify(body) });
   const said = (r: Response) => decodeURIComponent(r.headers.get("x-line")!);
 
   it("reads the score, live praise and the fixed tip", async () => {
     replies(() => new Response(streamOf(bytes(sse("क्या लय है!")))));
-    expect(said(await ask(card))).toBe(`आपका स्कोर, सौ में से 82! क्या लय है! अगली पारी के लिए: ${PHRASES["hi-IN"].lean}`);
+    expect(said(await ask(card))).toBe("आपका स्कोर, सौ में से 82! क्या लय है!");
+    expect(JSON.parse(callsTo("/text-to-speech/stream")[0][1].body as string).text)
+      .toBe(`आपका स्कोर, सौ में से 82! क्या लय है! अगली पारी के लिए: ${PHRASES["hi-IN"].lean}`);
   });
   it("uses stock praise when the model fails or invents a number, and no tip without a fault", async () => {
     for (const line of [() => new Response("no", { status: 402 }), () => new Response(streamOf(bytes(sse("पूरे नब्बे अंक, बीस रेप!"))))]) {
